@@ -10,15 +10,15 @@
 #define OPCODE 0x5b
 #endif
 #ifndef ABI
-#define ABI COPROCESSOR_ABI_VERSION
+#define ABI CP_ABI_VERSION
 #endif
 
-static const vcix_encoding encodings[] = {{OPCODE, 0x7f, "everything"}};
+static const cp_encoding encodings[] = {{OPCODE, 0x7f, "everything"}};
 
-static void *create(const vcix_config *config, char *error, size_t error_size) {
+static void *create(const cp_params *params, char *error, size_t error_size) {
   static const char *const keys[] = {"vpu_num_lanes", "vpu_spad_base_vaddr", "run_base_path", "not_in_the_file"};
   for (size_t i = 0; i < sizeof keys / sizeof keys[0]; i++) {
-    const char *value = config->get(config->ctx, keys[i]);
+    const char *value = params->get(params->ctx, keys[i]);
     if (value) printf("[model] %s = <%s>\n", keys[i], value);
     else printf("[model] %s is absent\n", keys[i]);
   }
@@ -29,27 +29,27 @@ static void *create(const vcix_config *config, char *error, size_t error_size) {
 
 static void destroy(void *self) { free(self); }
 
-static void execute(void *self, const vcix_host *host, const vcix_insn *insn) {
+static void execute(void *self, const cp_exec_context *context, const cp_insn *insn) {
   (void)self;
-  printf("[model] execute %08x lanes %u vlen %u\n", insn->bits, host->lanes(host->ctx), host->vlen_bits(host->ctx));
+  printf("[model] execute %08x lanes %u vlen %u\n", insn->bits, context->num_lanes(context->ctx), context->vlen_bits(context->ctx));
   fflush(stdout);
 #ifdef BAD_LANE
-  host->vreg(host->ctx, host->lanes(host->ctx), 0, 0);
+  context->vreg(context->ctx, context->num_lanes(context->ctx), 0, 0);
 #endif
 #ifdef BAD_REGISTER
-  host->xreg_read(host->ctx, 32);
+  context->read_xreg(context->ctx, 32);
 #endif
 #ifdef READ_CSR
-  printf("[model] frm %llu vtype %llx\n", (unsigned long long)host->csr_read(host->ctx, 0x002),
-         (unsigned long long)host->csr_read(host->ctx, 0xc21));
+  printf("[model] frm %llu vtype %llx\n", (unsigned long long)context->read_csr(context->ctx, 0x002),
+         (unsigned long long)context->read_csr(context->ctx, 0xc21));
   fflush(stdout);
 #endif
 #ifdef BAD_CSR
-  host->csr_read(host->ctx, 0x800);
+  context->read_csr(context->ctx, 0x800);
 #endif
 }
 
-static const vcix_model table = {
+static const cp_descriptor descriptor = {
     .abi_version = ABI,
     .name = "fork_test",
     .encodings = encodings,
@@ -61,10 +61,10 @@ static const vcix_model table = {
 #endif
 };
 
-__attribute__((visibility("default"))) const vcix_model *coprocessor_model(void) {
-#ifdef NO_TABLE
+__attribute__((visibility("default"))) const cp_descriptor *cp_get_descriptor(void) {
+#ifdef NO_DESCRIPTOR
   return NULL;
 #else
-  return &table;
+  return &descriptor;
 #endif
 }

@@ -1,7 +1,7 @@
 // The extension `coprocessor`: every instruction a loaded accelerator model owns
 // is handed to that model's functional face.
 //
-// The model is a library given with --extlib that exports coprocessor_model().
+// The model is a library given with --extlib that exports cp_get_descriptor().
 // coprocessor.h is the interface between the two. It is a copy of
 // include/coprocessor.h of https://github.com/PSAL-POSTECH/Coprocessor and
 // is replaced as a whole, never edited here.
@@ -39,31 +39,31 @@ void refuse(const char* fmt, ...)
   exit(1);
 }
 
-// The table of the model given with --extlib. Nothing but abi_version is read
-// from a table of another version. Of the functions, the ones checked are the
+// The descriptor of the model given with --extlib. Nothing but abi_version is read
+// from a descriptor of another version. Of the functions, the ones checked are the
 // ones Spike calls; the timing face is the timing simulator's to check.
-const vcix_model* load_model()
+const cp_descriptor* load_descriptor()
 {
-  void* symbol = dlsym(RTLD_DEFAULT, "coprocessor_model");
+  void* symbol = dlsym(RTLD_DEFAULT, "cp_get_descriptor");
   if (!symbol)
     refuse("no accelerator model is loaded; give its library with --extlib=<model.so>");
   Dl_info where;
   const char* lib = dladdr(symbol, &where) && where.dli_fname ? where.dli_fname : "the model";
 
-  const vcix_model* m = reinterpret_cast<const vcix_model* (*)()>(symbol)();
+  const cp_descriptor* m = reinterpret_cast<const cp_descriptor* (*)()>(symbol)();
   if (!m)
-    refuse("%s: coprocessor_model() returned no table", lib);
-  if (m->abi_version != COPROCESSOR_ABI_VERSION)
-    refuse("%s has ABI %u, Spike has %u", lib, m->abi_version, COPROCESSOR_ABI_VERSION);
+    refuse("%s: cp_get_descriptor() returned no descriptor", lib);
+  if (m->abi_version != CP_ABI_VERSION)
+    refuse("%s has ABI %u, Spike has %u", lib, m->abi_version, CP_ABI_VERSION);
   if (!m->name)
-    refuse("%s: the table has no name", lib);
+    refuse("%s: the descriptor has no name", lib);
   if (!m->create || !m->destroy || !m->execute)
     refuse("%s: %s: create, destroy or execute is NULL", lib, m->name);
   if (m->num_encodings && !m->encodings)
-    refuse("%s: %s: the table counts %zu encodings and has none", lib, m->name, m->num_encodings);
+    refuse("%s: %s: the descriptor counts %zu encodings and has none", lib, m->name, m->num_encodings);
 
   for (size_t i = 0; i < m->num_encodings; i++) {
-    const vcix_encoding& e = m->encodings[i];
+    const cp_encoding& e = m->encodings[i];
     if (!e.name)
       refuse("%s: %s: encoding %zu has no name", lib, m->name, i);
     // The interface is for custom-1 and custom-2, and that is all the gem5
@@ -76,9 +76,9 @@ const vcix_model* load_model()
   return m;
 }
 
-const vcix_model* model()
+const cp_descriptor* descriptor()
 {
-  static const vcix_model* m = load_model();
+  static const cp_descriptor* m = load_descriptor();
   return m;
 }
 
@@ -89,11 +89,12 @@ processor_t* proc(void* ctx) { return static_cast<processor_t*>(ctx); }
 void check_index(const char* what, uint32_t index, uint32_t count)
 {
   if (index >= count)
-    refuse("%s: asked for %s %u of %u", model()->name, what, index, count);
+    refuse("%s: asked for %s %u of %u", descriptor()->name, what, index, count);
 }
 
-const vcix_host host_template = {
+const cp_exec_context context_template = {
   nullptr,
+  0,
   [](void* c) -> uint32_t { return proc(c)->VU.get_vu_num(); },
   [](void* c) -> uint32_t { return proc(c)->VU.get_vlen(); },
   [](void* c, uint32_t lane, uint32_t reg, int will_write) -> void* {
@@ -121,7 +122,7 @@ const vcix_host host_template = {
     auto& csrs = proc(c)->get_state()->csrmap;
     auto found = csrs.find(csr);
     if (found == csrs.end())
-      refuse("%s: asked for CSR 0x%x, which this hart does not have", model()->name, csr);
+      refuse("%s: asked for CSR 0x%x, which this hart does not have", descriptor()->name, csr);
     return found->second->read();
   },
   [](void* c, uint64_t addr, void* dst, size_t bytes) {
@@ -141,22 +142,22 @@ class coprocessor_extension_t : public extension_t
 {
  public:
   coprocessor_extension_t() : self(nullptr) {}
-  ~coprocessor_extension_t() { if (self) model()->destroy(self); }
+  ~coprocessor_extension_t() { if (self) descriptor()->destroy(self); }
 
   const char* name() { return "coprocessor"; }
 
   void reset()
   {
     void* instance = get_instance();
-    if (model()->reset)
-      model()->reset(instance);
+    if (descriptor()->reset)
+      descriptor()->reset(instance);
   }
 
   std::vector<insn_desc_t> get_instructions()
   {
     std::vector<insn_desc_t> insns;
-    for (size_t i = 0; i < model()->num_encodings; i++) {
-      const vcix_encoding& e = model()->encodings[i];
+    for (size_t i = 0; i < descriptor()->num_encodings; i++) {
+      const cp_encoding& e = descriptor()->encodings[i];
       insns.push_back((insn_desc_t){e.match, e.mask, dispatch, dispatch});
     }
     return insns;
@@ -165,8 +166,8 @@ class coprocessor_extension_t : public extension_t
   std::vector<disasm_insn_t*> get_disasms()
   {
     std::vector<disasm_insn_t*> insns;
-    for (size_t i = 0; i < model()->num_encodings; i++) {
-      const vcix_encoding& e = model()->encodings[i];
+    for (size_t i = 0; i < descriptor()->num_encodings; i++) {
+      const cp_encoding& e = descriptor()->encodings[i];
       insns.push_back(new disasm_insn_t(e.name, e.match, e.mask, {}));
     }
     return insns;
@@ -179,7 +180,7 @@ class coprocessor_extension_t : public extension_t
   {
     if (self)
       return self;
-    vcix_config config = {
+    cp_params params = {
       const_cast<std::map<std::string, std::string>*>(&p->machine_config),
       [](void* ctx, const char* key) -> const char* {
         auto& values = *static_cast<const std::map<std::string, std::string>*>(ctx);
@@ -188,9 +189,9 @@ class coprocessor_extension_t : public extension_t
       }
     };
     char error[256] = "";
-    self = model()->create(&config, error, sizeof error);
+    self = descriptor()->create(&params, error, sizeof error);
     if (!self)
-      refuse("%s: %s", model()->name, error);
+      refuse("%s: %s", descriptor()->name, error);
     return self;
   }
 
@@ -198,10 +199,11 @@ class coprocessor_extension_t : public extension_t
   void* self;
 };
 
+// Spike throws a trap out of execute and runs the instruction again after the handler.
 reg_t dispatch(processor_t* p, insn_t insn, reg_t pc)
 {
   const uint32_t bits = insn.bits();
-  if (!vcix_owner(model(), bits))
+  if (!cp_decode(descriptor(), bits))
     throw trap_illegal_instruction(bits);
 
   // A VCIX instruction is a vector instruction: what Spike's own require of
@@ -212,14 +214,15 @@ reg_t dispatch(processor_t* p, insn_t insn, reg_t pc)
       require_fp;
   }
 
-  vcix_host host = host_template;
-  host.ctx = p;
+  cp_exec_context context = context_template;
+  context.ctx = p;
+  context.reexecute = 1;
   // vlmul is the low three bits of vtype, signed.
   int vlmul = p->VU.vtype->read() & 0x7;
-  vcix_insn decoded = {bits, (uint32_t)p->VU.vl->read(), (uint32_t)p->VU.vsew, vlmul >= 4 ? vlmul - 8 : vlmul};
+  cp_insn decoded = {bits, (uint32_t)p->VU.vl->read(), (uint32_t)p->VU.vsew, vlmul >= 4 ? vlmul - 8 : vlmul};
 
   auto extension = static_cast<coprocessor_extension_t*>(p->get_extension("coprocessor"));
-  model()->execute(extension->get_instance(), &host, &decoded);
+  descriptor()->execute(extension->get_instance(), &context, &decoded);
 
   // A model runs the instruction to the end, so there is nothing to resume.
   p->VU.vstart->write(0);
