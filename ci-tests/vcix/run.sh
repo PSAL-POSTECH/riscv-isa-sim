@@ -167,8 +167,8 @@ expect "the model reads frm and vtype as the program left them" 0 "[model] frm 3
 expect "and as they are when the program set no frm" 0 "[model] frm 0 vtype d0" "${ACCEL[@]}" "$(lib read_csr)" "$PK" "$OUT/custom2"
 
 # name|what is wrong|what Spike says
-for case in 'no_table|-DNO_TABLE|coprocessor_model() returned no table' \
-            'other_abi|-DABI=COPROCESSOR_ABI_VERSION+1|, Spike has ' \
+for case in 'no_descriptor|-DNO_DESCRIPTOR|cp_get_descriptor() returned no descriptor' \
+            'other_abi|-DABI=CP_ABI_VERSION+1|, Spike has ' \
             'no_execute|-DNO_EXECUTE|fork_test: create, destroy or execute is NULL' \
             'custom0|-DOPCODE=0x0b|is not in custom-1 or custom-2' \
             'bad_lane|-DBAD_LANE|coprocessor: fork_test: asked for lane 4 of 4' \
