@@ -265,6 +265,10 @@ riscv_insn_ext_d = \
 	fsqrt_d \
 	fsub_d \
 
+riscv_insn_ext_zfbfmin = \
+	fcvt_bf16_s \
+	fcvt_s_bf16 \
+
 riscv_insn_ext_zfh = \
 	fadd_h \
 	fclass_h \
@@ -764,6 +768,8 @@ riscv_insn_ext_v_alu_fp = \
 	vfwcvt_xu_f_v \
 	vfwmacc_vf \
 	vfwmacc_vv \
+	vfwmaccbf16_vf \
+	vfwmaccbf16_vv \
 	vfwmsac_vf \
 	vfwmsac_vv \
 	vfwmul_vf \
@@ -1275,6 +1281,7 @@ riscv_insn_list = \
 	$(riscv_insn_ext_m) \
 	$(riscv_insn_ext_f) \
 	$(riscv_insn_ext_d) \
+	$(riscv_insn_ext_zfbfmin) \
 	$(riscv_insn_ext_zfh) \
 	$(riscv_insn_ext_q) \
 	$(riscv_insn_ext_b) \

@@ -272,10 +272,16 @@ void processor_t::parse_isa_string(const char* str)
       if (!((max_isa >> ('v' - 'a')) & 1))
         bad_isa_string(str, "'zvfofp8min' extension requires 'V'");
       extension_table[EXT_ZVFOFP8MIN] = true;
+    } else if (ext_str == "zfbfmin") {
+      if (!((max_isa >> ('f' - 'a')) & 1))
+        bad_isa_string(str, "'zfbfmin' extension requires 'F'");
+      extension_table[EXT_ZFBFMIN] = true;
     } else if (ext_str == "zvfbfmin") {
       if (!((max_isa >> ('v' - 'a')) & 1))
         bad_isa_string(str, "'zvfbfmin' extension requires 'V'");
       extension_table[EXT_ZVFBFMIN] = true;
+    } else if (ext_str == "zvfbfwma") {
+      extension_table[EXT_ZVFBFWMA] = true;
     } else if (ext_str == "zicsr") {
       // Spike necessarily has Zicsr, because
       // Zicsr is implied by the privileged architecture
@@ -358,6 +364,8 @@ void processor_t::parse_isa_string(const char* str)
   if (*p) {
     bad_isa_string(str, ("can't parse: " + std::string(p)).c_str());
   }
+  if (extension_table[EXT_ZVFBFWMA] && !(extension_table[EXT_ZFBFMIN] && extension_table[EXT_ZVFBFMIN]))
+    bad_isa_string(str, "'zvfbfwma' extension requires 'zfbfmin' and 'zvfbfmin'");
 }
 
 static int xlen_to_uxl(int xlen)

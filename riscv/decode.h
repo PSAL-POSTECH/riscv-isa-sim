@@ -320,6 +320,7 @@ class wait_for_interrupt_t {};
 #define unboxF8(r) (isBoxedF8(r) ? (uint8_t)r.v[0] : defaultNaNF8UI)
 #define isBoxedF16(r) (isBoxedF32(r) && ((uint64_t)((r.v[0] >> 16) + 1) == ((uint64_t)1 << 48)))
 #define unboxF16(r) (isBoxedF16(r) ? (uint16_t)r.v[0] : defaultNaNF16UI)
+#define unboxBF16(r) (isBoxedF16(r) ? (uint16_t)r.v[0] : defaultNaNBF16UI)
 #define isBoxedF32(r) (isBoxedF64(r) && ((uint32_t)((r.v[0] >> 32) + 1) == 0))
 #define unboxF32(r) (isBoxedF32(r) ? (uint32_t)r.v[0] : defaultNaNF32UI)
 #define isBoxedF64(r) ((r.v[1] + 1) == 0)
@@ -331,6 +332,7 @@ inline float32_t f32(uint32_t v) { return { v }; }
 inline float64_t f64(uint64_t v) { return { v }; }
 inline float8_t f8(freg_t r) { return f8(unboxF8(r)); }
 inline float16_t f16(freg_t r) { return f16(unboxF16(r)); }
+inline bfloat16_t bf16(freg_t r) { return f16(unboxBF16(r)); }
 inline float32_t f32(freg_t r) { return f32(unboxF32(r)); }
 inline float64_t f64(freg_t r) { return f64(unboxF64(r)); }
 inline float128_t f128(freg_t r) { return r; }
@@ -2563,6 +2565,45 @@ reg_t index[P.VU.vlmax]; \
       require(0); \
       break; \
   }; \
+  DEBUG_RVV_FP_VV; \
+  VI_VFP_LOOP_END
+
+/* bf16 beside an f32 destination (Zvfbfwma): e16 is its only SEW, and it wants
+   neither Zfh nor altfmt, so VI_VFP_COMMON is not its gate. */
+#define VI_VFP_BF16_LOOP_BASE \
+  require_fp; \
+  require(P.VU.vsew == e16 && p->extension_enabled(EXT_ZVFBFWMA)); \
+  require_vector(true); \
+  require(STATE.frm->read() < 0x5); \
+  reg_t vl = P.VU.vl->read(); \
+  reg_t rd_num = insn.rd(); \
+  reg_t rs1_num = insn.rs1(); \
+  reg_t rs2_num = insn.rs2(); \
+  softfloat_roundingMode = STATE.frm->read(); \
+  const reg_t n_vu = P.get_kernel_flag() ? P.VU.get_vu_num() : 1; \
+  for (reg_t i=P.VU.vstart->read(); i<vl; ++i){ \
+    for (reg_t vu_idx=0; vu_idx<n_vu; vu_idx++) { \
+      VI_LOOP_ELEMENT_SKIP();
+
+#define VI_VFP_BF16_VF_LOOP_WIDE(BODY) \
+  VI_CHECK_DSS(false); \
+  VI_VFP_BF16_LOOP_BASE \
+  float32_t &vd = P.VU.elt<float32_t>(rd_num, i, vu_idx, true); \
+  float32_t vs2 = bf16_to_f32(P.VU.elt<bfloat16_t>(rs2_num, i, vu_idx)); \
+  float32_t rs1 = bf16_to_f32(bf16(READ_FREG(rs1_num))); \
+  BODY; \
+  set_fp_exceptions; \
+  DEBUG_RVV_FP_VF; \
+  VI_VFP_LOOP_END
+
+#define VI_VFP_BF16_VV_LOOP_WIDE(BODY) \
+  VI_CHECK_DSS(true); \
+  VI_VFP_BF16_LOOP_BASE \
+  float32_t &vd = P.VU.elt<float32_t>(rd_num, i, vu_idx, true); \
+  float32_t vs2 = bf16_to_f32(P.VU.elt<bfloat16_t>(rs2_num, i, vu_idx)); \
+  float32_t vs1 = bf16_to_f32(P.VU.elt<bfloat16_t>(rs1_num, i, vu_idx)); \
+  BODY; \
+  set_fp_exceptions; \
   DEBUG_RVV_FP_VV; \
   VI_VFP_LOOP_END
 

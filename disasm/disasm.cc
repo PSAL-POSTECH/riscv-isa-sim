@@ -960,6 +960,8 @@ disassembler_t::disassembler_t(int xlen)
   DEFINE_FRTYPE(fsgnj_h);
   DEFINE_FRTYPE(fsgnjn_h);
   DEFINE_FRTYPE(fsgnjx_h);
+  DEFINE_FR1TYPE(fcvt_bf16_s);
+  DEFINE_FR1TYPE(fcvt_s_bf16);
   DEFINE_FR1TYPE(fcvt_h_s);
   DEFINE_FR1TYPE(fcvt_h_d);
   DEFINE_FR1TYPE(fcvt_h_q);
@@ -1465,6 +1467,7 @@ disassembler_t::disassembler_t(int xlen)
   DISASM_OPIV_WF_INSN(vfwsub);
   DISASM_OPIV_VF_INSN(vfwmul);
   DISASM_OPIV_VF_INSN(vfwmacc);
+  DISASM_OPIV_VF_INSN(vfwmaccbf16);
   DISASM_OPIV_VF_INSN(vfwnmacc);
   DISASM_OPIV_VF_INSN(vfwmsac);
   DISASM_OPIV_VF_INSN(vfwnmsac);
